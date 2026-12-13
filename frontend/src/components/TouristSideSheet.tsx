@@ -2,15 +2,13 @@
 
 import React, { useState } from "react";
 import {
-  AlertTriangle,
   CloudRain,
-  Navigation,
+  ExternalLink,
+  Lock,
   PhoneCall,
   ShieldCheck,
   Thermometer,
   Wind,
-  Lock,
-  ExternalLink,
 } from "lucide-react";
 import { createManagedIncident } from "@/lib/api";
 import type {
@@ -21,7 +19,7 @@ import type {
   SafeZone,
   SafetyOverview,
 } from "@/lib/types";
-import { SafetyScoreRing } from "./SafetyScoreRing";
+import { RiskBand } from "./SafetyScoreRing";
 
 interface TouristSideSheetProps {
   overview: SafetyOverview | null;
@@ -50,12 +48,28 @@ export const TouristSideSheet: React.FC<TouristSideSheetProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
 
-  const zonePill = (lvl: string) => {
-    if (lvl === "High") return "pill-critical";
-    if (lvl === "Moderate") return "pill-caution";
-    if (lvl === "Safe") return "pill-safe";
-    return "pill-telemetry";
+  const zoneTone = (lvl: string) => {
+    if (lvl === "High") return "var(--critical)";
+    if (lvl === "Moderate") return "var(--caution)";
+    if (lvl === "Safe") return "var(--safe)";
+    return "var(--telemetry)";
   };
+
+  const roadTone = (status: string) => {
+    if (status === "open") return "var(--safe)";
+    if (status === "congested") return "var(--caution)";
+    return "var(--critical)";
+  };
+
+  const severityTone = (sev: number) => {
+    if (sev >= 7) return "var(--critical)";
+    if (sev >= 5) return "var(--elevated)";
+    if (sev >= 3) return "var(--caution)";
+    return "var(--telemetry)";
+  };
+
+  const hazard = overview?.weather.hazard_level ?? "low";
+  const hazardPill = hazard === "severe" || hazard === "high" ? "pill-critical" : hazard === "moderate" ? "pill-caution" : "pill-safe";
 
   const handleReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +90,7 @@ export const TouristSideSheet: React.FC<TouristSideSheetProps> = ({
       });
       setTitle("");
       setDesc("");
-      setFeedback("Report submitted to Authority Control Room for verification.");
+      setFeedback("Report sent to the control room. It shows as unverified until a responder confirms it.");
       onRefresh();
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : "Could not submit incident.");
@@ -85,237 +99,214 @@ export const TouristSideSheet: React.FC<TouristSideSheetProps> = ({
     }
   };
 
+  const tabLabels = { overview: "Around you", alerts: "Alerts", report: "Report" } as const;
+
   return (
-    <aside
-      aria-label="Tourist safety side panel"
-      className="gm-floating-dark"
-      style={{
-        width: "100%",
-        height: "100%",
-        borderRadius: 20,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-      }}
-    >
-      {/* Header Summary */}
-      <div style={{ padding: "16px 18px 12px", borderBottom: "1px solid var(--border-hairline)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <SafetyScoreRing
-            score={overview?.safety_score ?? 84}
-            riskLevel={overview?.risk_level ?? "Safe"}
-          />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
-              <span style={{ fontSize: 16, fontWeight: 700 }}>{overview?.location.city || "Bengaluru"}</span>
-              {destination && (
-                <span className="pill-badge pill-telemetry" style={{ textTransform: "capitalize", fontSize: 10.5 }}>
-                  {destination.destination_type}
-                </span>
-              )}
-            </div>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.45 }}>
-              {overview?.ai_brief || "Evaluating real-time zones, weather, and regional feeds..."}
-            </p>
-          </div>
+    <aside aria-label="Tourist safety panel" className="ag-panel">
+      <header className="ag-panel-head">
+        <div className="ag-place">
+          <h1>{overview?.location.city || "Bengaluru"}</h1>
+          {destination && <span className="ag-place-meta">{destination.destination_type}</span>}
         </div>
+        <p className="ag-brief">
+          {overview?.ai_brief || "Checking weather, zones and local reports for this destination."}
+        </p>
 
-        {/* Sub-tabs */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 12 }}>
-          {(["overview", "alerts", "report"] as const).map((t) => {
-            const active = tab === t;
-            return (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                className="btn-apple"
-                style={{
-                  padding: "7px 8px",
-                  fontSize: 12,
-                  textTransform: "capitalize",
-                  background: active ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.04)",
-                  borderColor: active ? "var(--border-strong)" : "var(--border-hairline)",
-                }}
-              >
-                {t === "overview" ? "Zones & Routes" : t === "alerts" ? `Alerts (${incidents.length})` : "Report & Privacy"}
-              </button>
-            );
-          })}
+        <RiskBand score={overview?.safety_score ?? 84} riskLevel={overview?.risk_level ?? "Safe"} />
+
+        <div className="ag-tabs" role="tablist" aria-label="Panel sections">
+          {(["overview", "alerts", "report"] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+              {tabLabels[t]}
+              {t === "alerts" && incidents.length > 0 && <span className="ag-count">{incidents.length}</span>}
+            </button>
+          ))}
         </div>
-      </div>
+      </header>
 
-      {/* Scrollable Body */}
-      <div className="scroll-area" style={{ flex: 1, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="ag-panel-body scroll-area" role="tabpanel">
         {tab === "overview" && (
           <>
-            {/* Weather Strip */}
-            <div className="glass-subcard" style={{ padding: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>Open-Meteo Weather</span>
-                <span className={`pill-badge ${overview?.weather.hazard_level === "high" || overview?.weather.hazard_level === "severe" ? "pill-critical" : "pill-safe"}`} style={{ fontSize: 10.5, textTransform: "uppercase" }}>
-                  {overview?.weather.hazard_level ?? "low"} risk
-                </span>
+            <dl className="ag-weather" aria-label="Current weather">
+              <div>
+                <dt><Thermometer size={13} style={{ color: "var(--telemetry)" }} /> Temperature</dt>
+                <dd>{overview?.weather.temperature_c ?? "--"}<small>°C</small></dd>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <Thermometer size={13} style={{ color: "var(--telemetry)" }} />
-                  <span className="tabular-mono">{overview?.weather.temperature_c ?? "--"}°C</span>
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <Wind size={13} style={{ color: "var(--safe)" }} />
-                  <span className="tabular-mono">{overview?.weather.wind_gusts_kmh ?? "--"} km/h</span>
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <CloudRain size={13} style={{ color: "var(--caution)" }} />
-                  <span className="tabular-mono">{overview?.weather.precipitation_mm ?? "--"} mm</span>
-                </span>
+              <div>
+                <dt><Wind size={13} style={{ color: "var(--telemetry)" }} /> Gusts</dt>
+                <dd>{overview?.weather.wind_gusts_kmh ?? "--"}<small>km/h</small></dd>
               </div>
-            </div>
-
-            {/* Geographical Zones (0-29 Safe, 30-59 Moderate, 60-100 High) */}
-            <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-              Destination Safety Zones
-            </div>
-            {zones.map((z) => (
-              <div key={z.id} className="glass-subcard" style={{ padding: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{z.name}</span>
-                  <span className={`pill-badge ${zonePill(z.risk_level)} tabular-mono`} style={{ fontSize: 10.5 }}>
-                    {z.risk_level} ({z.risk_score})
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.4 }}>{z.advisory}</div>
+              <div>
+                <dt><CloudRain size={13} style={{ color: "var(--telemetry)" }} /> Rain</dt>
+                <dd>{overview?.weather.precipitation_mm ?? "--"}<small>mm</small></dd>
               </div>
-            ))}
-
-            {/* Road & Safer Route Guidance */}
-            <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>
-              Road Conditions &amp; Route Advisories
-            </div>
-            {roads.length === 0 ? (
-              <div className="glass-subcard" style={{ padding: 11, fontSize: 12, color: "var(--text-secondary)" }}>
-                No road closures reported in this destination.
-              </div>
-            ) : (
-              roads.map((r) => (
-                <div key={r.id} className="glass-subcard" style={{ padding: 11 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <Navigation size={12} style={{ color: "var(--telemetry)" }} /> {r.road_name}
-                    </span>
-                    <span className={`pill-badge ${r.status === "open" ? "pill-safe" : r.status === "congested" ? "pill-caution" : "pill-critical"}`} style={{ fontSize: 10, textTransform: "uppercase" }}>
-                      {r.status}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>{r.reason}</div>
-                </div>
-              ))
+            </dl>
+            {overview?.weather.advisory && (
+              <p className="ag-row-text" style={{ marginTop: 10 }}>
+                <span className={`pill-badge ${hazardPill}`} style={{ marginRight: 8 }}>
+                  {hazard} weather risk
+                </span>
+                {overview.weather.advisory}
+              </p>
             )}
 
-            {/* Nearest Emergency Safe Havens */}
-            <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>
-              Emergency Safe Havens
-            </div>
-            {safeZones.map((sz) => (
-              <div key={sz.id} className="glass-subcard" style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sz.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "capitalize" }}>
-                    {sz.facility_type.replace("_", " ")} · {sz.distance_km ?? "--"} km
+            <h2 className="ag-section">Safety zones</h2>
+            <ul className="ag-list">
+              {zones.length === 0 && <li className="ag-empty">No zones are mapped for this destination yet.</li>}
+              {zones.map((z) => (
+                <li key={z.id} className="ag-row" style={{ ["--tone" as string]: zoneTone(z.risk_level) }}>
+                  <div className="ag-row-top">
+                    <span className="ag-row-title">{z.name}</span>
+                    <span className="tabular-mono" style={{ fontSize: 13, fontWeight: 700, color: zoneTone(z.risk_level) }}>
+                      {z.risk_level} · {z.risk_score}
+                    </span>
                   </div>
-                </div>
-                <a href={`tel:${sz.phone}`} className="btn-apple" style={{ padding: "5px 10px", fontSize: 11.5, textDecoration: "none" }}>
-                  <PhoneCall size={11} /> {sz.phone}
-                </a>
-              </div>
-            ))}
+                  <p className="ag-row-text">{z.advisory}</p>
+                </li>
+              ))}
+            </ul>
+
+            <h2 className="ag-section">Roads</h2>
+            {roads.length === 0 ? (
+              <p className="ag-row-text">No closures or delays reported.</p>
+            ) : (
+              <ul className="ag-list">
+                {roads.map((r) => (
+                  <li key={r.id} className="ag-row" style={{ ["--tone" as string]: roadTone(r.status) }}>
+                    <div className="ag-row-top">
+                      <span className="ag-row-title">{r.road_name}</span>
+                      <span className="tabular-mono" style={{ fontSize: 13, fontWeight: 700, color: roadTone(r.status), textTransform: "capitalize" }}>
+                        {r.status}
+                      </span>
+                    </div>
+                    <p className="ag-row-text">{r.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h2 className="ag-section">Help nearby</h2>
+            <ul className="ag-list">
+              {safeZones.length === 0 && <li className="ag-empty">No hospitals or police posts found within range.</li>}
+              {safeZones.map((sz) => (
+                <li key={sz.id} className="ag-row" style={{ ["--tone" as string]: "var(--safe)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ag-row-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sz.name}</div>
+                    <div className="ag-row-meta" style={{ textTransform: "capitalize" }}>
+                      {sz.facility_type.replace("_", " ")}{sz.distance_km !== null && sz.distance_km !== undefined ? `, ${sz.distance_km} km away` : ""}
+                    </div>
+                  </div>
+                  <a href={`tel:${sz.phone}`} className="btn-apple" style={{ textDecoration: "none", flexShrink: 0 }} aria-label={`Call ${sz.name}`}>
+                    <PhoneCall size={14} /> Call
+                  </a>
+                </li>
+              ))}
+            </ul>
           </>
         )}
 
         {tab === "alerts" && (
           <>
             {incidents.length === 0 ? (
-              <div className="glass-subcard" style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)" }}>
-                <ShieldCheck size={20} style={{ color: "var(--safe)", marginBottom: 6 }} />
-                <div>No active regional hazard alerts.</div>
+              <div className="ag-empty">
+                <ShieldCheck size={22} style={{ color: "var(--safe)", marginBottom: 8 }} />
+                <strong>No active alerts</strong>
+                We check news, weather and seismic feeds every few minutes. Anything nearby will show up here.
               </div>
             ) : (
-              incidents.map((inc) => (
-                <article key={inc.id} className="glass-subcard" style={{ padding: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-                    <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>{inc.source_name}</span>
-                    <span className={`pill-badge ${inc.severity >= 7 ? "pill-critical" : inc.severity >= 5 ? "pill-caution" : "pill-telemetry"} tabular-mono`} style={{ fontSize: 10.5 }}>
-                      <AlertTriangle size={10} /> Sev {inc.severity}/10
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, marginBottom: 5 }}>{inc.title}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginBottom: 6 }}>{inc.tourist_action}</div>
-                  {inc.url && (
-                    <a href={inc.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11.5, color: "var(--telemetry)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      View Source <ExternalLink size={11} />
-                    </a>
-                  )}
-                </article>
-              ))
+              <ul className="ag-list" style={{ marginTop: 8 }}>
+                {incidents.map((inc) => (
+                  <li key={inc.id} className="ag-row" style={{ ["--tone" as string]: severityTone(inc.severity) }}>
+                    <div className="ag-row-top">
+                      <span className="ag-row-meta" style={{ marginTop: 0 }}>{inc.source_name}</span>
+                      <span className="tabular-mono" style={{ fontSize: 12.5, fontWeight: 700, color: severityTone(inc.severity) }}>
+                        Severity {inc.severity}/10
+                      </span>
+                    </div>
+                    <div className="ag-row-title" style={{ marginTop: 4 }}>{inc.title}</div>
+                    <p className="ag-row-text"><strong style={{ color: "var(--bone)", fontWeight: 600 }}>What to do: </strong>{inc.tourist_action}</p>
+                    {inc.url && (
+                      <div className="ag-row-meta">
+                        <a href={inc.url} target="_blank" rel="noopener noreferrer" className="ag-link">
+                          Read source <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </>
         )}
 
         {tab === "report" && (
           <>
-            <div className="glass-subcard" style={{ padding: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <Lock size={13} style={{ color: "var(--safe)" }} /> Voluntary Location Sharing
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setConsentShare((v) => !v)}
-                  className="btn-apple"
-                  style={{
-                    padding: "4px 10px",
-                    fontSize: 11.5,
-                    background: consentShare ? "var(--safe-soft)" : undefined,
-                    color: consentShare ? "var(--safe)" : undefined,
-                  }}
-                >
-                  {consentShare ? "Enabled" : "Off"}
-                </button>
+            <div className="ag-switch">
+              <div>
+                <div className="ag-row-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Lock size={14} style={{ color: "var(--safe)" }} /> Share my location with responders
+                </div>
+                <p>Off by default. Your location is only stored if you turn this on or send an SOS.</p>
               </div>
-              <p style={{ margin: 0, fontSize: 11.5, color: "var(--text-secondary)", lineHeight: 1.45 }}>
-                Location is never persisted continuously without explicit opt-in or an active SOS request.
-              </p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={consentShare}
+                aria-label="Share my location with responders"
+                className="ag-toggle"
+                onClick={() => setConsentShare((v) => !v)}
+              />
             </div>
 
-            <form onSubmit={handleReport} className="glass-subcard" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>Report an Incident or Hazard</div>
-              <select className="input-apple" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Incident category">
-                <option value="road_accident">Road Accident / Blockage</option>
-                <option value="medical">Medical Emergency</option>
-                <option value="crowd_emergency">Overcrowding / Stampede Risk</option>
-                <option value="natural_hazard">Weather / Flooding / Landslide</option>
-                <option value="tourist_distress">Tourist Distress</option>
-                <option value="other">Other Safety Issue</option>
-              </select>
-              <input
-                className="input-apple"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Brief title (e.g. Waterlogging near Brigade Road)"
-                required
-              />
-              <textarea
-                className="input-apple"
-                rows={3}
-                value={desc}
-                onChange={(e) => setDesc(e.target.value)}
-                placeholder="Describe what you observed..."
-              />
-              <button type="submit" className="btn-apple btn-apple-primary" disabled={submitting || title.trim().length < 4}>
-                {submitting ? "Submitting..." : "Submit Unverified Report"}
+            <form onSubmit={handleReport}>
+              <h2 className="ag-section" style={{ marginTop: 20 }}>Report a hazard</h2>
+              <div className="ag-field">
+                <label htmlFor="rep-cat">What happened</label>
+                <select id="rep-cat" className="input-apple" value={cat} onChange={(e) => setCat(e.target.value)}>
+                  <option value="road_accident">Road accident or blockage</option>
+                  <option value="medical">Medical emergency</option>
+                  <option value="crowd_emergency">Overcrowding or stampede risk</option>
+                  <option value="natural_hazard">Weather, flooding or landslide</option>
+                  <option value="tourist_distress">Tourist in distress</option>
+                  <option value="other">Something else</option>
+                </select>
+              </div>
+              <div className="ag-field">
+                <label htmlFor="rep-title">Short title</label>
+                <input
+                  id="rep-title"
+                  className="input-apple"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Flooded road near the market"
+                  required
+                  minLength={4}
+                />
+              </div>
+              <div className="ag-field">
+                <label htmlFor="rep-desc">Details (optional)</label>
+                <textarea
+                  id="rep-desc"
+                  className="input-apple"
+                  rows={3}
+                  value={desc}
+                  onChange={(e) => setDesc(e.target.value)}
+                  placeholder="What did you see, and where exactly?"
+                />
+              </div>
+              <button
+                type="submit"
+                className="btn-apple btn-apple-primary"
+                style={{ width: "100%", marginTop: 16 }}
+                disabled={submitting || title.trim().length < 4}
+              >
+                {submitting ? "Sending…" : "Send report"}
               </button>
-              {feedback && <div style={{ fontSize: 12, color: "var(--safe)" }}>{feedback}</div>}
+              {feedback && (
+                <p role="status" className="ag-row-text" style={{ color: "var(--bone)", marginTop: 12 }}>
+                  {feedback}
+                </p>
+              )}
             </form>
           </>
         )}

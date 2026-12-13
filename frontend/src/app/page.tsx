@@ -4,14 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import gsap from "gsap";
 import {
-  AlertTriangle,
-  Camera,
-  ChevronLeft,
-  ChevronRight,
   Globe,
-  HeartPulse,
   Map as MapIcon,
-  Navigation,
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
@@ -20,6 +14,7 @@ import {
   Shield,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
 import { fetchLiveMapBundle, fetchSafetyOverview, getWsUrl } from "@/lib/api";
 import type { LiveAlertMessage, LiveMapBundle, SafetyOverview } from "@/lib/types";
@@ -35,16 +30,24 @@ const GoogleStyleMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0e14", color: "#9ca3af", fontSize: 14 }}>
-        Loading interactive map tiles...
+      <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", background: "var(--ink-0)", color: "var(--bone-3)", fontSize: 14 }}>
+        Loading map…
       </div>
     ),
   }
 );
 
+const LAYERS: { key: keyof MapLayerFilters; label: string; color: string }[] = [
+  { key: "zones", label: "Zones", color: "var(--caution)" },
+  { key: "cameras", label: "Cameras", color: "var(--telemetry)" },
+  { key: "roads", label: "Roads", color: "var(--elevated)" },
+  { key: "incidents", label: "Alerts", color: "var(--critical)" },
+  { key: "safeZones", label: "Help points", color: "var(--safe)" },
+];
+
 const PILOT_HUBS = ["Bengaluru", "Srinagar", "Goa", "Manali", "Varanasi"];
 
-export default function TravelGuardPage() {
+export default function AegisAtlasPage() {
   const [roleMode, setRoleMode] = useState<"tourist" | "authority">("tourist");
   const [spatialMode, setSpatialMode] = useState<"map" | "globe">("map");
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -80,7 +83,7 @@ export default function TravelGuardPage() {
         const mapData = await fetchLiveMapBundle(ov.location.city);
         setBundle(mapData);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load destination safety data.");
+        setError(err instanceof Error ? err.message : "Couldn't load safety data. Check your connection and refresh.");
       } finally {
         setLoading(false);
       }
@@ -122,15 +125,15 @@ export default function TravelGuardPage() {
           try {
             const msg = JSON.parse(evt.data) as LiveAlertMessage;
             if (msg.type === "sos") {
-              setLiveToast(`SOS Alert in ${String(msg.payload.city || "")}: ${String(msg.payload.message || "")}`);
+              setLiveToast(`SOS in ${String(msg.payload.city || "")}: ${String(msg.payload.message || "")}`);
             } else if (msg.type === "camera_status") {
               setLiveToast(`Camera ${String(msg.payload.code || "")}: ${String(msg.payload.last_event || "")}`);
             } else if (msg.type === "risk_update") {
-              setLiveToast(`Zone risk updated: ${String(msg.payload.name || "")} -> ${String(msg.payload.risk_level || "")}`);
+              setLiveToast(`${String(msg.payload.name || "A zone")} is now ${String(msg.payload.risk_level || "")} risk`);
             } else if (msg.type === "road_update") {
               setLiveToast(`Road ${String(msg.payload.road_name || "")}: ${String(msg.payload.status || "")}`);
             } else if (msg.type === "incident_update" || msg.type === "incident") {
-              setLiveToast(`New incident update received.`);
+              setLiveToast("An incident was updated nearby.");
             }
             loadDestination({ ...lastQueryRef.current, refresh: false });
           } catch {
@@ -158,7 +161,7 @@ export default function TravelGuardPage() {
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
-      setError("Geolocation is unavailable on this browser.");
+      setError("This browser can't share your location. Search for a destination instead.");
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -183,373 +186,192 @@ export default function TravelGuardPage() {
   const activeCity = overview?.location.city ?? searchCity;
 
   return (
-    <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden", background: "#090b10" }}>
-      {/* Primary Map or 3D Globe Full-Bleed Canvas */}
-      <main style={{ position: "absolute", inset: 0 }}>
-        {spatialMode === "map" ? (
-          <GoogleStyleMap
-            centerLat={activeLat}
-            centerLon={activeLon}
-            city={activeCity}
-            zones={bundle?.zones ?? []}
-            cameras={bundle?.cameras ?? []}
-            roads={bundle?.road_conditions ?? []}
-            incidents={overview?.incidents ?? []}
-            managedIncidents={bundle?.managed_incidents ?? []}
-            safeZones={overview?.safe_zones ?? []}
-            filters={filters}
-            showCameras={roleMode === "authority" || filters.cameras}
-            onLocateMe={handleLocateMe}
-          />
-        ) : (
-          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", paddingTop: 72, background: "radial-gradient(circle at center, #0f172a 0%, #05070c 75%)" }}>
-            <div style={{ width: "100%", maxWidth: 860, padding: 24 }}>
-              <HeroGlobe
-                lat={activeLat}
-                lon={activeLon}
-                city={activeCity}
-                riskLevel={overview?.risk_level ?? "Safe"}
-                incidents={overview?.incidents ?? []}
-                nodes={overview?.surveillance_nodes ?? []}
-              />
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Top Floating Google Maps Chrome */}
-      <header
-        style={{
-          position: "absolute",
-          top: 14,
-          left: 14,
-          right: 14,
-          zIndex: 1000,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          flexWrap: "wrap",
-          pointerEvents: "none",
-        }}
-      >
-        {/* Left: Google Maps Search Capsule + Filter Chips */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", pointerEvents: "auto" }}>
-          <form
-            onSubmit={handleSearch}
-            className="gm-floating-card"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "6px 10px 6px 12px",
-              borderRadius: 9999,
-              width: "min(390px, calc(100vw - 28px))",
-            }}
-          >
-            <Shield size={18} style={{ color: "#1a73e8", flexShrink: 0 }} />
-            <span style={{ fontWeight: 700, fontSize: 13.5, letterSpacing: "-0.02em", color: "#111827", marginRight: 2 }}>
-              TravelGuard
-            </span>
-            <input
-              aria-label="Search destination"
-              value={searchCity}
-              onChange={(e) => setSearchCity(e.target.value)}
-              placeholder="Search Bengaluru, Goa, Srinagar..."
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                fontSize: 13.5,
-                color: "#111827",
-              }}
-            />
-            <button
-              type="submit"
-              aria-label="Search"
-              disabled={loading}
-              style={{
-                border: "none",
-                background: "#1a73e8",
-                color: "#ffffff",
-                width: 30,
-                height: 30,
-                borderRadius: 9999,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <Search size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen((o) => !o)}
-              aria-label={drawerOpen ? "Collapse side panel" : "Expand side panel"}
-              style={{
-                border: "none",
-                background: "rgba(15,23,42,0.06)",
-                color: "#374151",
-                width: 30,
-                height: 30,
-                borderRadius: 9999,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              {drawerOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
-            </button>
-          </form>
-
-          {/* Horizontal Google Maps Layer Chips */}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button type="button" className={`gm-chip ${filters.zones ? "gm-chip-active" : ""}`} onClick={() => toggleFilter("zones")}>
-              <Shield size={13} /> Zones
-            </button>
-            <button type="button" className={`gm-chip ${filters.cameras ? "gm-chip-active" : ""}`} onClick={() => toggleFilter("cameras")}>
-              <Camera size={13} /> Cameras
-            </button>
-            <button type="button" className={`gm-chip ${filters.roads ? "gm-chip-active" : ""}`} onClick={() => toggleFilter("roads")}>
-              <Navigation size={13} /> Roads
-            </button>
-            <button type="button" className={`gm-chip ${filters.incidents ? "gm-chip-active" : ""}`} onClick={() => toggleFilter("incidents")}>
-              <AlertTriangle size={13} /> Alerts
-            </button>
-            <button type="button" className={`gm-chip ${filters.safeZones ? "gm-chip-active" : ""}`} onClick={() => toggleFilter("safeZones")}>
-              <HeartPulse size={13} /> Safe Havens
-            </button>
-          </div>
+    <div className="ag-app">
+      <header className="ag-bar">
+        <div className="ag-brand">
+          <span className="ag-brand-mark" aria-hidden="true"><Shield size={16} strokeWidth={2.4} /></span>
+          <span className="ag-brand-name">Aegis Atlas</span>
         </div>
 
-        {/* Right: Role Mode + Spatial View + Verify + SOS */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", pointerEvents: "auto" }}>
-          <div className="gm-floating-card" style={{ borderRadius: 9999, padding: 3, display: "flex", gap: 2 }}>
-            <button
-              type="button"
-              onClick={() => { setRoleMode("tourist"); setDrawerOpen(true); }}
-              style={{
-                border: "none",
-                borderRadius: 9999,
-                padding: "6px 12px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                background: roleMode === "tourist" ? "#111827" : "transparent",
-                color: roleMode === "tourist" ? "#ffffff" : "#374151",
-              }}
-            >
-              Tourist App
+        <form className="ag-search" onSubmit={handleSearch} role="search">
+          <Search size={16} style={{ color: "var(--bone-3)", flexShrink: 0 }} aria-hidden="true" />
+          <input
+            aria-label="Search destination"
+            value={searchCity}
+            onChange={(e) => setSearchCity(e.target.value)}
+            placeholder="Search a city or place"
+          />
+          <button type="submit" className="ag-icon-btn is-solid" aria-label="Search" disabled={loading}>
+            <Search size={14} />
+          </button>
+        </form>
+
+        <button
+          type="button"
+          className="ag-icon-btn"
+          onClick={() => setDrawerOpen((o) => !o)}
+          aria-label={drawerOpen ? "Hide side panel" : "Show side panel"}
+          aria-pressed={drawerOpen}
+        >
+          {drawerOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+        </button>
+
+        <div className="ag-bar-end">
+          <div className="ag-segment ag-float" role="group" aria-label="View as">
+            <button type="button" aria-pressed={roleMode === "tourist"} onClick={() => { setRoleMode("tourist"); setDrawerOpen(true); }}>
+              Traveller
             </button>
-            <button
-              type="button"
-              onClick={() => { setRoleMode("authority"); setDrawerOpen(true); }}
-              style={{
-                border: "none",
-                borderRadius: 9999,
-                padding: "6px 12px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                background: roleMode === "authority" ? "#1a73e8" : "transparent",
-                color: roleMode === "authority" ? "#ffffff" : "#374151",
-              }}
-            >
-              Authority Dashboard
+            <button type="button" aria-pressed={roleMode === "authority"} onClick={() => { setRoleMode("authority"); setDrawerOpen(true); }}>
+              Control room
             </button>
           </div>
 
           <button
             type="button"
-            className="gm-chip"
-            onClick={() => setSpatialMode((m) => (m === "map" ? "globe" : "map"))}
-            title="Switch between Google-style Street/Satellite Map and 3D Globe"
-          >
-            {spatialMode === "map" ? <Globe size={14} style={{ color: "#1a73e8" }} /> : <MapIcon size={14} style={{ color: "#1a73e8" }} />}
-            {spatialMode === "map" ? "3D Globe" : "Street Map"}
-          </button>
-
-          <button type="button" className="gm-chip" onClick={() => setVerifierOpen(true)}>
-            <Sparkles size={14} style={{ color: "#1a73e8" }} /> Verify Claim
-          </button>
-
-          <button
-            type="button"
-            className="gm-chip"
+            className="ag-sync"
+            data-live={wsConnected}
             onClick={() => loadDestination({ ...lastQueryRef.current, refresh: true })}
-            aria-label="Refresh external feeds"
+            aria-label={wsConnected ? "Live. Refresh data" : "Reconnecting. Refresh data"}
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-            <span className="live-dot" style={{ background: wsConnected ? "#10b981" : "#f59e0b" }} />
+            <span className="live-dot" aria-hidden="true" />
+            <RefreshCw size={14} className={loading ? "is-spinning" : ""} aria-hidden="true" />
+            <span className="ag-btn-label">{wsConnected ? "Live" : "Reconnecting"}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setSosOpen(true)}
-            className="btn-apple btn-apple-sos"
-            style={{ padding: "8px 15px" }}
+            className="ag-sync"
+            onClick={() => setSpatialMode((m) => (m === "map" ? "globe" : "map"))}
+            aria-label={spatialMode === "map" ? "Switch to 3D globe" : "Switch to street map"}
           >
-            <ShieldAlert size={15} />
-            SOS {overview && overview.active_sos_count > 0 ? `(${overview.active_sos_count})` : ""}
+            {spatialMode === "map" ? <Globe size={15} /> : <MapIcon size={15} />}
+            <span className="ag-btn-label">{spatialMode === "map" ? "Globe" : "Map"}</span>
+          </button>
+
+          <button type="button" className="ag-sync" onClick={() => setVerifierOpen(true)} aria-label="Check a news claim">
+            <Sparkles size={15} />
+            <span className="ag-btn-label">Check a claim</span>
+          </button>
+
+          <button type="button" onClick={() => setSosOpen(true)} className="btn-apple btn-apple-sos">
+            <ShieldAlert size={16} />
+            SOS{overview && overview.active_sos_count > 0 ? ` (${overview.active_sos_count})` : ""}
           </button>
         </div>
       </header>
 
-      {/* Quick Destination Switcher Pills (Top-Center/Right below header) */}
-      <div
-        style={{
-          position: "absolute",
-          top: 66,
-          right: 16,
-          zIndex: 950,
-          display: "flex",
-          gap: 6,
-          flexWrap: "wrap",
-        }}
-      >
-        {PILOT_HUBS.map((hub) => {
-          const active = activeCity.toLowerCase() === hub.toLowerCase();
-          return (
-            <button
-              key={hub}
-              type="button"
-              onClick={() => loadDestination({ city: hub })}
-              className="gm-chip"
-              style={{
-                padding: "5px 11px",
-                fontSize: 11.5,
-                background: active ? "#111827" : "rgba(255,255,255,0.9)",
-                color: active ? "#ffffff" : "#1f2937",
-              }}
-            >
-              {hub}
-            </button>
-          );
-        })}
-      </div>
+      <div className="ag-stage">
+        {drawerOpen && (
+          <div className="ag-side" ref={drawerRef}>
+            {roleMode === "tourist" ? (
+              <TouristSideSheet
+                overview={overview}
+                destination={bundle?.destination ?? null}
+                zones={bundle?.zones ?? []}
+                roads={bundle?.road_conditions ?? []}
+                safeZones={overview?.safe_zones ?? []}
+                incidents={overview?.incidents ?? []}
+                onRefresh={() => loadDestination({ ...lastQueryRef.current, refresh: false })}
+              />
+            ) : (
+              <AuthorityPanel
+                destination={bundle?.destination ?? null}
+                zones={bundle?.zones ?? []}
+                cameras={bundle?.cameras ?? []}
+                managedIncidents={bundle?.managed_incidents ?? []}
+                onRefresh={() => loadDestination({ ...lastQueryRef.current, refresh: false })}
+              />
+            )}
+          </div>
+        )}
 
-      {/* Live Toast & Error Banners */}
-      {(liveToast || error) && (
-        <div
-          style={{
-            position: "absolute",
-            top: 108,
-            right: 16,
-            zIndex: 1050,
-            maxWidth: 380,
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
-          {liveToast && (
-            <div role="status" className="gm-floating-dark" style={{ borderRadius: 14, padding: "10px 14px", fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
-              <Radio size={14} style={{ color: "var(--telemetry)", flexShrink: 0 }} />
-              <span style={{ flex: 1 }}>{liveToast}</span>
-              <button type="button" className="btn-apple" style={{ padding: "3px 8px", fontSize: 11 }} onClick={() => setLiveToast(null)}>
-                OK
-              </button>
-            </div>
-          )}
-          {error && (
-            <div role="alert" className="pill-badge pill-critical" style={{ borderRadius: 14, padding: "10px 14px", background: "rgba(25,10,12,0.94)" }}>
-              {error}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Left Floating Side Drawer (Tourist App OR Authority Dashboard) */}
-      {drawerOpen && (
-        <div
-          ref={drawerRef}
-          style={{
-            position: "absolute",
-            top: 72,
-            left: 14,
-            bottom: 72,
-            width: "min(395px, calc(100vw - 28px))",
-            zIndex: 960,
-          }}
-        >
-          {roleMode === "tourist" ? (
-            <TouristSideSheet
-              overview={overview}
-              destination={bundle?.destination ?? null}
-              zones={bundle?.zones ?? []}
-              roads={bundle?.road_conditions ?? []}
-              safeZones={overview?.safe_zones ?? []}
-              incidents={overview?.incidents ?? []}
-              onRefresh={() => loadDestination({ ...lastQueryRef.current, refresh: false })}
-            />
-          ) : (
-            <AuthorityPanel
-              destination={bundle?.destination ?? null}
+        <main className="ag-main">
+          {spatialMode === "map" ? (
+            <GoogleStyleMap
+              centerLat={activeLat}
+              centerLon={activeLon}
+              city={activeCity}
               zones={bundle?.zones ?? []}
               cameras={bundle?.cameras ?? []}
+              roads={bundle?.road_conditions ?? []}
+              incidents={overview?.incidents ?? []}
               managedIncidents={bundle?.managed_incidents ?? []}
-              onRefresh={() => loadDestination({ ...lastQueryRef.current, refresh: false })}
+              safeZones={overview?.safe_zones ?? []}
+              filters={filters}
+              showCameras={roleMode === "authority" || filters.cameras}
+              onLocateMe={handleLocateMe}
             />
+          ) : (
+            <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", background: "radial-gradient(circle at center, #12242e 0%, var(--ink-0) 72%)", overflow: "auto" }}>
+              <div style={{ width: "100%", maxWidth: 860, padding: 24 }}>
+                <HeroGlobe
+                  lat={activeLat}
+                  lon={activeLon}
+                  city={activeCity}
+                  riskLevel={overview?.risk_level ?? "Safe"}
+                  incidents={overview?.incidents ?? []}
+                  nodes={overview?.surveillance_nodes ?? []}
+                />
+              </div>
+            </div>
           )}
-        </div>
-      )}
 
-      {/* Collapse Tab Handle when drawer is hidden */}
-      {!drawerOpen && (
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="gm-floating-card"
-          aria-label="Open safety panel"
-          style={{
-            position: "absolute",
-            top: 84,
-            left: 14,
-            zIndex: 960,
-            borderRadius: 12,
-            padding: "8px 12px",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 12.5,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          <ChevronRight size={15} /> {roleMode === "tourist" ? "Safety Panel" : "Control Room"}
-        </button>
-      )}
-      {drawerOpen && (
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(false)}
-          aria-label="Hide safety panel"
-          className="gm-floating-card"
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: "min(415px, calc(100vw - 20px))",
-            transform: "translateY(-50%)",
-            zIndex: 960,
-            width: 24,
-            height: 44,
-            borderRadius: 10,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            padding: 0,
-          }}
-        >
-          <ChevronLeft size={14} />
-        </button>
-      )}
+          <div className="ag-map-top">
+            <div className="ag-float ag-segment ag-destinations" role="group" aria-label="Pilot destinations">
+              {PILOT_HUBS.map((hub) => (
+                <button
+                  key={hub}
+                  type="button"
+                  aria-pressed={activeCity.toLowerCase() === hub.toLowerCase()}
+                  onClick={() => loadDestination({ city: hub })}
+                >
+                  {hub}
+                </button>
+              ))}
+            </div>
+
+            {spatialMode === "map" && (
+              <div className="ag-layers" role="group" aria-label="Map layers">
+                {LAYERS.map((l) => (
+                  <button
+                    key={l.key}
+                    type="button"
+                    className="ag-chip"
+                    style={{ ["--dot" as string]: l.color }}
+                    aria-pressed={filters[l.key]}
+                    onClick={() => toggleFilter(l.key)}
+                  >
+                    <span className="ag-dot" aria-hidden="true" />
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {(liveToast || error) && (
+            <div className="ag-toast-stack">
+              {liveToast && (
+                <div role="status" className="ag-float ag-toast">
+                  <Radio size={15} style={{ color: "var(--telemetry)", flexShrink: 0 }} />
+                  <span>{liveToast}</span>
+                  <button type="button" className="ag-icon-btn" style={{ width: 28, height: 28 }} onClick={() => setLiveToast(null)} aria-label="Dismiss">
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+              {error && (
+                <div role="alert" className="ag-float ag-toast is-error">
+                  <span>{error}</span>
+                  <button type="button" className="ag-icon-btn" style={{ width: 28, height: 28 }} onClick={() => setError("")} aria-label="Dismiss">
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
 
       <AiVerifierDrawer
         open={verifierOpen}

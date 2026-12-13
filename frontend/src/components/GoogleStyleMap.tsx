@@ -53,7 +53,7 @@ const TILE_LAYERS: Record<BaseMapStyle, { url: string; attribution: string; labe
   night: {
     url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
     attribution: "&copy; OpenStreetMap &copy; CARTO",
-    label: "Night Ops",
+    label: "Dark",
   },
 };
 
@@ -162,7 +162,12 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
     const group = L.layerGroup().addTo(map);
     overlayGroupRef.current = group;
 
+    // The side panel docks beside the map, so the map's width changes when it opens or closes.
+    const resizeObs = new ResizeObserver(() => map.invalidateSize());
+    resizeObs.observe(containerRef.current);
+
     return () => {
+      resizeObs.disconnect();
       map.remove();
       mapRef.current = null;
       tileRef.current = null;
@@ -399,17 +404,17 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
         className="gm-floating-card"
         style={{
           position: "absolute",
-          bottom: 22,
-          left: 16,
+          bottom: 24,
+          left: 12,
           zIndex: 900,
-          borderRadius: 14,
-          padding: 5,
+          borderRadius: 10,
+          padding: 4,
           display: "flex",
           alignItems: "center",
           gap: 4,
         }}
       >
-        <span style={{ padding: "0 6px", display: "inline-flex", alignItems: "center", color: "#4b5563" }}>
+        <span style={{ padding: "0 6px", display: "inline-flex", alignItems: "center", color: "var(--bone-3)" }}>
           <Layers size={14} />
         </span>
         {(["street", "satellite", "night"] as BaseMapStyle[]).map((styleKey) => {
@@ -421,13 +426,13 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
               onClick={() => setBaseStyle(styleKey)}
               style={{
                 border: "none",
-                borderRadius: 10,
+                borderRadius: 7,
                 padding: "6px 11px",
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: 600,
                 cursor: "pointer",
-                background: active ? "#1a73e8" : "transparent",
-                color: active ? "#ffffff" : "#374151",
+                background: active ? "var(--bone)" : "transparent",
+                color: active ? "var(--ink-0)" : "var(--bone-2)",
               }}
             >
               {TILE_LAYERS[styleKey].label}
@@ -440,8 +445,8 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
       <div
         style={{
           position: "absolute",
-          bottom: 22,
-          right: 16,
+          bottom: 24,
+          right: 12,
           zIndex: 900,
           display: "flex",
           flexDirection: "column",
@@ -452,17 +457,17 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
           <button
             type="button"
             onClick={onLocateMe}
-            aria-label="Center on my GPS location"
+            aria-label="Center on my location"
             className="gm-floating-card"
             style={{
               width: 40,
               height: 40,
-              borderRadius: 12,
+              borderRadius: 10,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
-              color: "#1a73e8",
+              color: "var(--bone)",
             }}
           >
             <LocateFixed size={18} />
@@ -485,9 +490,9 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
               width: 40,
               height: 36,
               border: "none",
-              borderBottom: "1px solid rgba(15,23,42,0.08)",
+              borderBottom: "1px solid var(--line)",
               background: "transparent",
-              color: "#1f2937",
+              color: "var(--bone)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -505,7 +510,7 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
               height: 36,
               border: "none",
               background: "transparent",
-              color: "#1f2937",
+              color: "var(--bone)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",

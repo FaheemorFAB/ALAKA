@@ -1,24 +1,30 @@
-import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
-const inter = Inter({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-bricolage",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const instrument = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-instrument",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "TravelGuard — Universal Tourist Safety & Smart Surveillance",
+  title: "Aegis Atlas — Tourist safety map",
   description:
-    "Map-first tourist safety and smart surveillance platform for Bengaluru and multi-destination monitoring.",
+    "Live safety conditions, road closures and emergency contacts for popular destinations, with a control room view for local authorities.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#101e26",
 };
 
 export default function RootLayout({
@@ -27,7 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" className={`${bricolage.variable} ${instrument.variable}`}>
       <body className="aegis-body">{children}</body>
     </html>
   );

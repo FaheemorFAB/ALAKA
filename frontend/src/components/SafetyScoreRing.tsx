@@ -1,96 +1,50 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import gsap from "gsap";
+import React from "react";
 import type { RiskLevel } from "@/lib/types";
 
-interface SafetyScoreRingProps {
+interface RiskBandProps {
   score: number;
   riskLevel: RiskLevel;
 }
 
-const COLOR_MAP: Record<RiskLevel, string> = {
-  Safe: "#34d399",
-  Caution: "#fbbf24",
-  Elevated: "#fb923c",
-  Critical: "#f87171",
-};
+/* Thresholds mirror backend/app/services/risk_engine.py:
+   0-39 Critical, 40-59 Elevated, 60-79 Caution, 80-100 Safe */
+const LEVELS: { key: RiskLevel; label: string; color: string }[] = [
+  { key: "Critical", label: "Critical", color: "var(--critical)" },
+  { key: "Elevated", label: "Elevated", color: "var(--elevated)" },
+  { key: "Caution", label: "Caution", color: "var(--caution)" },
+  { key: "Safe", label: "Safe", color: "var(--safe)" },
+];
 
-export const SafetyScoreRing: React.FC<SafetyScoreRingProps> = ({ score, riskLevel }) => {
-  const circleRef = useRef<SVGCircleElement>(null);
-  const numRef = useRef<HTMLSpanElement>(null);
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius;
-
-  useEffect(() => {
-    const targetOffset = circumference * (1 - Math.max(0, Math.min(100, score)) / 100);
-    if (circleRef.current) {
-      gsap.to(circleRef.current, {
-        strokeDashoffset: targetOffset,
-        duration: 1.0,
-        ease: "power3.out",
-      });
-    }
-    if (numRef.current) {
-      const obj = { val: Number(numRef.current.textContent || 0) };
-      gsap.to(obj, {
-        val: score,
-        duration: 0.9,
-        ease: "power2.out",
-        onUpdate: () => {
-          if (numRef.current) {
-            numRef.current.textContent = String(Math.round(obj.val));
-          }
-        },
-      });
-    }
-  }, [score, circumference]);
-
-  const strokeColor = COLOR_MAP[riskLevel];
+export const RiskBand: React.FC<RiskBandProps> = ({ score, riskLevel }) => {
+  const clamped = Math.max(0, Math.min(100, score));
+  const active = LEVELS.find((l) => l.key === riskLevel) ?? LEVELS[3];
 
   return (
-    <div style={{ position: "relative", width: 124, height: 124, flexShrink: 0 }}>
-      <svg width="124" height="124" viewBox="0 0 124 124" aria-label={`Safety score ${score} out of 100 (${riskLevel})`}>
-        <circle
-          cx="62"
-          cy="62"
-          r={radius}
-          fill="none"
-          stroke="rgba(255,255,255,0.08)"
-          strokeWidth="9"
-        />
-        <circle
-          ref={circleRef}
-          cx="62"
-          cy="62"
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="9"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference}
-          transform="rotate(-90 62 62)"
-          style={{ filter: `drop-shadow(0 0 10px ${strokeColor}66)` }}
-        />
-      </svg>
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <span ref={numRef} className="tabular-mono" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1 }}>
-          {score}
+    <div className="ag-band" role="img" aria-label={`Safety index ${clamped} out of 100, ${riskLevel}`}>
+      <div className="ag-band-read">
+        <span className="ag-band-score">{clamped}</span>
+        <span className="ag-band-level" style={{ color: active.color }}>
+          {active.label}
         </span>
-        <span style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)", marginTop: 4 }}>
-          Safety Index
-        </span>
+        <span className="ag-band-label">Safety index, out of 100</span>
+      </div>
+      <div className="ag-band-track">
+        {LEVELS.map((l) => (
+          <i key={l.key} className={l.key === active.key ? "is-on" : ""} style={{ background: l.color }} />
+        ))}
+        <span className="ag-band-marker" style={{ left: `${clamped}%` }} />
+      </div>
+      <div className="ag-band-scale" aria-hidden="true">
+        <span>Critical</span>
+        <span>Elevated</span>
+        <span>Caution</span>
+        <span>Safe</span>
       </div>
     </div>
   );
 };
+
+/* Kept so existing imports continue to work */
+export const SafetyScoreRing = RiskBand;

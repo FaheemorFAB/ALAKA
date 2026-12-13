@@ -153,25 +153,24 @@ export const AuthorityPanel: React.FC<AuthorityPanelProps> = ({
   return (
     <aside
       aria-label="Authority monitoring dashboard"
-      className="gm-floating-dark"
+      className="ag-panel"
       style={{
         width: "100%",
         height: "100%",
-        borderRadius: 20,
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
       }}
     >
-      <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--border-hairline)" }}>
+      <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>Authority Control Room</div>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>Control room</div>
             <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-              Pilot: {destination?.name || "Bengaluru"} · RBAC Operator Console
+              {destination?.name || "Bengaluru"} operator console
             </div>
           </div>
-          <span className="pill-badge pill-telemetry" style={{ fontSize: 10.5 }}>PRD v1.0</span>
+          
         </div>
 
         {/* Admin Bearer Key Input */}
@@ -184,7 +183,7 @@ export const AuthorityPanel: React.FC<AuthorityPanelProps> = ({
             style={{ paddingLeft: 32, fontSize: 12 }}
             value={adminKey}
             onChange={(e) => setAdminKey(e.target.value)}
-            placeholder="Enter ADMIN_API_KEY for operator mutations..."
+            placeholder="Admin key (needed to make changes)"
           />
         </div>
 
@@ -192,7 +191,7 @@ export const AuthorityPanel: React.FC<AuthorityPanelProps> = ({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5 }}>
           {(
             [
-              ["zones", "Zones (Rz)"],
+              ["zones", "Zones"],
               ["cameras", "Cameras"],
               ["incidents", "Incidents"],
               ["audit", "Audit"],
@@ -209,8 +208,9 @@ export const AuthorityPanel: React.FC<AuthorityPanelProps> = ({
               style={{
                 padding: "6px 6px",
                 fontSize: 11.5,
-                background: tab === k ? "rgba(56,189,248,0.2)" : "rgba(255,255,255,0.04)",
-                borderColor: tab === k ? "var(--telemetry)" : "var(--border-hairline)",
+                background: tab === k ? "var(--bone)" : "transparent",
+                color: tab === k ? "var(--ink-0)" : "var(--bone-2)",
+                borderColor: tab === k ? "transparent" : "var(--line)",
               }}
             >
               {label}
